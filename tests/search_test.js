@@ -1,0 +1,11 @@
+const assert = require("assert"); const { parseQuery, rank } = require("../web/search.js");
+const idx = require("../data/out/index.json");
+let p = parseQuery("progressive ball-carrying midfielder in Premier League");
+assert.strictEqual(p.pos, "MF"); assert.strictEqual(p.comp, "Premier League");
+assert(Math.abs(Object.values(p.weights).reduce((a,b)=>a+b,0)-1)<1e-9);
+const res = rank(idx, p); assert(res.length === 25 && res.every(x => x.r.pos === "MF" && x.r.comp === "Premier League"));
+for (let i=1;i<res.length;i++) assert(res[i-1].score >= res[i].score);
+assert.deepStrictEqual(rank(idx, parseQuery("zzz")), []);
+const f = rank(idx, parseQuery("clinical finisher forward La Liga"));
+console.log("top finisher query:", f.slice(0,3).map(x=>x.r.name+" "+x.score.toFixed(1)));
+console.log("ok");
