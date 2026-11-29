@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scout Report Assistant</title>
+<style>
+:root{--bg:#0e1411;--panel:#16201a;--line:#243229;--fg:#e8efe9;--mut:#8fa397;--acc:#5fe08a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:28px 18px 60px}h1{margin:0 0 4px;font-size:26px}
+.sub{color:var(--mut);margin-bottom:20px}
+.bar{display:flex;gap:8px;flex-wrap:wrap}input,select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit}
+#q{flex:1;min-width:240px}button{background:var(--acc);color:#052;border:0;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer}
+.chips{margin:10px 0;display:flex;gap:6px;flex-wrap:wrap}.chip{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;color:var(--mut);font-size:13px}
+.chip:hover{color:var(--fg)}#explain{color:var(--mut);margin:10px 0;font-size:13px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:500;font-size:12px;text-transform:uppercase}tr.row{cursor:pointer}tr.row:hover{background:var(--panel)}
+.score{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:600}
+.rep{background:var(--panel);padding:14px 16px;border-radius:8px;color:#cfd9d2;font-size:14px}
+.bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px;margin:12px 0}
+.b{font-size:12px;color:var(--mut)}.b i{display:block;height:6px;border-radius:3px;background:var(--acc);margin-top:2px}
+footer{margin-top:34px;color:var(--mut);font-size:12px}a{color:var(--acc)}
+</style></head><body><main>
+<h1>Scout Report Assistant</h1>
+<div class="sub">Search players in plain English. Reports are computed from StatsBomb open data (2015/16 La Liga, Ligue 1, Premier League, Serie A).</div>
+<div class="bar"><input id="q" placeholder="e.g. progressive ball-carrying midfielder" autofocus>
+<select id="comp"><option value="">All leagues</option><option>Premier League</option><option>La Liga</option><option>Serie A</option><option>Ligue 1</option></select>
+<select id="pos"><option value="">Any position</option><option value="FW">Forward</option><option value="MF">Midfielder</option><option value="DF">Defender</option><option value="GK">Goalkeeper</option></select>
+<button id="go">Search</button></div>
+<div class="chips" id="chips"></div>
+<div id="explain"></div><div id="out"></div>
+<footer>Data: <a href="https://github.com/statsbomb/open-data">StatsBomb open data</a>, used under its open-data terms with attribution. Percentiles are within this dataset (min 450 minutes, same position), not world football. Open-data seasons only, not current. Reports are deterministic templates, no LLM. <a href="https://github.com/akshhkaushik/scout-report-assistant">Source and method</a>.</footer>
+</main>
+<script src="search.js"></script>
+<script>
+const $=id=>document.getElementById(id);let INDEX=[],REPORTS={},PLAYERS=null;
+const EX=["progressive ball-carrying midfielder","clinical finisher forward La Liga","ball-winning defensive midfielder","creative playmaker Premier League","aerial centre-back","high-pressing striker"];
+$("chips").innerHTML=EX.map(e=>`<span class="chip">${e}</span>`).join("");
+$("chips").onclick=e=>{if(e.target.className==="chip"){$("q").value=e.target.textContent;run()}};
+Promise.all([fetch("data/index.json").then(r=>r.json()),fetch("data/reports.json").then(r=>r.json())]).then(([i,r])=>{INDEX=i;REPORTS=r;$("explain").textContent=`${i.length} player-seasons loaded.`;const u=new URLSearchParams(location.search).get("q");if(u){$("q").value=u;run();}});
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function run(){const p=parseQuery($("q").value);const res=rank(INDEX,p,{comp:$("comp").value||null,pos:$("pos").value||null});
+$("explain").textContent=explain(p);
+$("out").innerHTML=res.length?`<table><tr><th>#</th><th>Player</th><th>Team</th><th>Pos</th><th>Season</th><th>Min</th><th>Score</th></tr>`+
+res.map((x,i)=>`<tr class="row" data-id="${x.r.id}"><td>${i+1}</td><td>${esc(x.r.name)}</td><td>${esc(x.r.team)}</td><td>${x.r.pos}</td><td>${esc(x.r.comp)} ${esc(x.r.season)}</td><td>${Math.round(x.r.min)}</td><td class="score">${x.score.toFixed(1)}</td></tr>`).join("")+`</table>`:"<p>No results.</p>";}
+$("out").onclick=e=>{const tr=e.target.closest("tr.row");if(!tr)return;const nx=tr.nextElementSibling;if(nx&&nx.className==="detail"){nx.remove();return}
+const r=INDEX.find(x=>x.id===tr.dataset.id);const bars=Object.entries(r.pct).filter(([k,v])=>v!=null).map(([k,v])=>`<div class="b">${k.replace(/_p90$/,"").replace(/_/g," ")}: ${r.p90[k]} (p${v})<i style="width:${v}%"></i></div>`).join("");
+const d=document.createElement("tr");d.className="detail";d.innerHTML=`<td colspan="7"><div class="rep"><div class="bars">${bars}</div>${esc(REPORTS[r.id])}</div></td>`;tr.after(d)};
+$("go").onclick=run;$("q").onkeydown=e=>{if(e.key==="Enter")run()};$("comp").onchange=$("pos").onchange=()=>{if($("q").value)run()};
+</script></body></html>
