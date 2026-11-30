@@ -2,46 +2,84 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Scout Report Assistant</title>
 <style>
-:root{--bg:#0e1411;--panel:#16201a;--line:#243229;--fg:#e8efe9;--mut:#8fa397;--acc:#5fe08a}
+:root{--bg:#0e1411;--panel:#16201a;--line:#243229;--fg:#e8efe9;--mut:#8fa397;--acc:#5fe08a;--warn:#e6b450}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
-main{max-width:1000px;margin:0 auto;padding:28px 18px 60px}h1{margin:0 0 4px;font-size:26px}
-.sub{color:var(--mut);margin-bottom:20px}
+main{max-width:1040px;margin:0 auto;padding:28px 18px 60px}h1{margin:0 0 4px;font-size:26px}
+.sub{color:var(--mut);margin-bottom:16px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tab{padding:8px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer;color:var(--mut);background:var(--panel)}
+.tab.on{color:#052;background:var(--acc);border-color:var(--acc);font-weight:600}
+#banner{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);padding:10px 14px;border-radius:8px;margin-bottom:14px;font-size:13px;color:#cfd9d2}
+#banner.hist{border-left-color:var(--warn)}
 .bar{display:flex;gap:8px;flex-wrap:wrap}input,select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit}
 #q{flex:1;min-width:240px}button{background:var(--acc);color:#052;border:0;border-radius:8px;padding:10px 18px;font-weight:600;cursor:pointer}
 .chips{margin:10px 0;display:flex;gap:6px;flex-wrap:wrap}.chip{background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:4px 11px;cursor:pointer;color:var(--mut);font-size:13px}
-.chip:hover{color:var(--fg)}#explain{color:var(--mut);margin:10px 0;font-size:13px}
+.chip:hover{color:var(--fg)}#explain{color:var(--mut);margin:10px 0;font-size:13px}.warn{color:var(--warn)}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
 th{color:var(--mut);font-weight:500;font-size:12px;text-transform:uppercase}tr.row{cursor:pointer}tr.row:hover{background:var(--panel)}
-.score{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:600}
+.score{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:600}.tag{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 7px;color:var(--mut);margin-left:6px}
 .rep{background:var(--panel);padding:14px 16px;border-radius:8px;color:#cfd9d2;font-size:14px}
-.bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px;margin:12px 0}
-.b{font-size:12px;color:var(--mut)}.b i{display:block;height:6px;border-radius:3px;background:var(--acc);margin-top:2px}
+.rep table td,.rep table th{padding:5px 8px;font-size:13px}.rep h4{margin:12px 0 6px;font-size:13px;color:var(--mut);text-transform:uppercase;font-weight:500}
+.sum td{font-weight:600;color:var(--acc)}.num{font-variant-numeric:tabular-nums}
 footer{margin-top:34px;color:var(--mut);font-size:12px}a{color:var(--acc)}
 </style></head><body><main>
 <h1>Scout Report Assistant</h1>
-<div class="sub">Search players in plain English. Reports are computed from StatsBomb open data (2015/16 La Liga, Ligue 1, Premier League, Serie A).</div>
-<div class="bar"><input id="q" placeholder="e.g. progressive ball-carrying midfielder" autofocus>
-<select id="comp"><option value="">All leagues</option><option>Premier League</option><option>La Liga</option><option>Serie A</option><option>Ligue 1</option></select>
+<div class="sub">A research aid for scouting. It shows the evidence behind every score. A ranking is a screening list, not a verdict.</div>
+<div class="tabs"><div class="tab on" id="t-live">Current: Premier League (live)</div><div class="tab" id="t-hist">Historical: 2015/16 (StatsBomb open data)</div></div>
+<div id="banner">Loading…</div>
+<div class="bar"><input id="q" placeholder="e.g. creative midfielder, clinical finisher, ball-winning defender" autofocus>
+<select id="comp" style="display:none"><option value="">All leagues</option><option>Premier League</option><option>La Liga</option><option>Serie A</option><option>Ligue 1</option></select>
 <select id="pos"><option value="">Any position</option><option value="FW">Forward</option><option value="MF">Midfielder</option><option value="DF">Defender</option><option value="GK">Goalkeeper</option></select>
 <button id="go">Search</button></div>
 <div class="chips" id="chips"></div>
 <div id="explain"></div><div id="out"></div>
-<footer>Data: <a href="https://github.com/statsbomb/open-data">StatsBomb open data</a>, used under its open-data terms with attribution. Percentiles are within this dataset (min 450 minutes, same position), not world football. Open-data seasons only, not current. Reports are deterministic templates, no LLM. <a href="https://github.com/akshhkaushik/scout-report-assistant">Source and method</a>.</footer>
+<footer id="foot"></footer>
 </main>
-<script src="search.js"></script>
+<script src="search.js"></script><script src="live.js"></script>
 <script>
-const $=id=>document.getElementById(id);let INDEX=[],REPORTS={},PLAYERS=null;
-const EX=["progressive ball-carrying midfielder","clinical finisher forward La Liga","ball-winning defensive midfielder","creative playmaker Premier League","aerial centre-back","high-pressing striker"];
-$("chips").innerHTML=EX.map(e=>`<span class="chip">${e}</span>`).join("");
-$("chips").onclick=e=>{if(e.target.className==="chip"){$("q").value=e.target.textContent;run()}};
-Promise.all([fetch("data/index.json").then(r=>r.json()),fetch("data/reports.json").then(r=>r.json())]).then(([i,r])=>{INDEX=i;REPORTS=r;$("explain").textContent=`${i.length} player-seasons loaded.`;const u=new URLSearchParams(location.search).get("q");if(u){$("q").value=u;run();}});
+const $=id=>document.getElementById(id);
+let MODE="live",LIVE=null,HIST=null,REPORTS=null;
+const EX={live:["creative midfielder","clinical finisher forward","ball-winning defender","goal threat striker"],hist:["progressive ball-carrying midfielder","clinical finisher forward La Liga","ball-winning defensive midfielder","aerial centre-back"]};
+const HLAB={goals_p90:"goals",xg_p90:"xG",xa_p90:"xA",shots_p90:"shots",key_passes_p90:"key passes",assists_p90:"assists",progressive_passes_p90:"progressive passes",progressive_carries_p90:"progressive carries",touches_final_third_p90:"final-third touches",touches_opp_box_p90:"touches in opposition box",pressures_p90:"pressures",pressure_regains_p90:"pressure regains",tackles_won_p90:"tackles won",interceptions_p90:"interceptions",blocks_p90:"blocks",clearances_p90:"clearances",dribbles_completed_p90:"completed dribbles",fouls_won_p90:"fouls won",pass_completion:"pass completion",aerial_win_pct:"aerial win %",dribble_success_pct:"dribble success %"};
+const LLAB=LIVE_STATS;
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
-function run(){const p=parseQuery($("q").value);const res=rank(INDEX,p,{comp:$("comp").value||null,pos:$("pos").value||null});
-$("explain").textContent=explain(p);
-$("out").innerHTML=res.length?`<table><tr><th>#</th><th>Player</th><th>Team</th><th>Pos</th><th>Season</th><th>Min</th><th>Score</th></tr>`+
-res.map((x,i)=>`<tr class="row" data-id="${x.r.id}"><td>${i+1}</td><td>${esc(x.r.name)}</td><td>${esc(x.r.team)}</td><td>${x.r.pos}</td><td>${esc(x.r.comp)} ${esc(x.r.season)}</td><td>${Math.round(x.r.min)}</td><td class="score">${x.score.toFixed(1)}</td></tr>`).join("")+`</table>`:"<p>No results.</p>";}
+function setMode(m){MODE=m;$("t-live").className="tab"+(m==="live"?" on":"");$("t-hist").className="tab"+(m==="hist"?" on":"");
+ $("comp").style.display=m==="hist"?"":"none";$("out").innerHTML="";
+ $("chips").innerHTML=EX[m].map(e=>`<span class="chip">${e}</span>`).join("");
+ if(m==="live"){load_live()}else{load_hist()}}
+async function load_live(){const b=$("banner");b.className="";b.textContent="Fetching the current Premier League feed…";
+ try{if(!LIVE){const r=await fetch("api/fpl");if(!r.ok)throw new Error("feed "+r.status);LIVE=buildLive(await r.json());}
+ if(MODE!=="live")return;const m=LIVE.meta;b.innerHTML=`<b>Live data, Premier League ${m.season}</b>, ${m.gameweeks_finished} gameweeks played. Fetched ${new Date(m.fetched_at).toLocaleString()}. Only current club members are listed (${m.listed} players; ${m.left_or_unavailable_excluded} marked unavailable or gone by the feed are excluded). ${m.eligible} players have 450+ minutes and can be ranked. Squads follow the feed, so transfers appear after the next load. Source: Fantasy Premier League public feed, fetched live on each visit and not stored.`;
+ $("foot").innerHTML='Live source: the <a href="https://fantasy.premierleague.com/api/bootstrap-static/">Fantasy Premier League feed</a>, used for personal research, fetched live, nothing stored. The feed has no progressive passes, carries, pressures or dribbles, so queries using those are partly or fully unmeasured here and the page says so. Not affiliated with the Premier League.';
+ }catch(e){if(MODE!=="live")return;b.className="hist";b.textContent="Could not load the live feed ("+e.message+"). Nothing is shown rather than showing old data as current.";}}
+async function load_hist(){const b=$("banner");b.className="hist";
+ b.innerHTML="<b>Historical data: 2015/16 seasons only</b> (La Liga, Ligue 1, Premier League, Serie A). Players and clubs are as they were in 2015/16, so Kane shows at Spurs. This is not the current season and not current squads.";
+ $("foot").innerHTML='Data: <a href="https://github.com/statsbomb/open-data">StatsBomb open data</a> under its open-data terms with attribution. Percentiles are within this dataset (min 450 minutes, same position). <a href="https://github.com/akshhkaushik/scout-report-assistant">Source and method</a>.';
+ if(!HIST){const [i,r]=await Promise.all([fetch("data/index.json").then(r=>r.json()),fetch("data/reports.json").then(r=>r.json())]);HIST=i;REPORTS=r;}}
+$("chips").onclick=e=>{if(e.target.className==="chip"){$("q").value=e.target.textContent;run()}};
+$("t-live").onclick=()=>setMode("live");$("t-hist").onclick=()=>setMode("hist");
+function run(){let parsed=parseQuery($("q").value),idx,labels,note="";
+ if(MODE==="live"){if(!LIVE)return;idx=LIVE.rows;labels=LLAB;parsed.comp=null;
+  const a=adaptWeights(parsed,new Set(Object.keys(LIVE_STATS)));
+  if(a.dropped.length){const names=a.dropped.map(k=>HLAB[k]||k);note=`<span class="warn">This source cannot measure: ${names.join(", ")}. ${Object.keys(a.weights).length?"Those parts are left out and the rest is re-weighted.":"So nothing can be ranked on this phrase here."}</span> `}
+  parsed=a;}
+ else{if(!HIST)return;idx=HIST;labels=HLAB;}
+ const res=rank(idx,parsed,{comp:MODE==="hist"?($("comp").value||null):null,pos:$("pos").value||null});
+ $("explain").innerHTML=note+(Object.keys(parsed.weights).length?explain(parsed):"No measurable football phrase recognised. Try: creative, finisher, ball-winning, goal threat, tackles.");
+ window.__res=res;window.__labels=labels;
+ $("out").innerHTML=res.length?`<table><tr><th>#</th><th>Player</th><th>Club</th><th>Pos</th><th>Season</th><th>Min</th><th>Score</th></tr>`+
+ res.map((x,i)=>`<tr class="row" data-i="${i}"><td>${i+1}</td><td>${esc(x.r.name)}${x.r.joined&&MODE==="live"&&x.r.joined>="2026-06-01"?'<span class="tag">new signing</span>':''}</td><td>${esc(x.r.team)}</td><td>${x.r.pos}</td><td>${esc(x.r.comp)} ${esc(x.r.season)}</td><td class="num">${Math.round(x.r.min)}</td><td class="score">${x.score.toFixed(1)}</td></tr>`).join("")+`</table>`:"<p>No results.</p>";}
 $("out").onclick=e=>{const tr=e.target.closest("tr.row");if(!tr)return;const nx=tr.nextElementSibling;if(nx&&nx.className==="detail"){nx.remove();return}
-const r=INDEX.find(x=>x.id===tr.dataset.id);const bars=Object.entries(r.pct).filter(([k,v])=>v!=null).map(([k,v])=>`<div class="b">${k.replace(/_p90$/,"").replace(/_/g," ")}: ${r.p90[k]} (p${v})<i style="width:${v}%"></i></div>`).join("");
-const d=document.createElement("tr");d.className="detail";d.innerHTML=`<td colspan="7"><div class="rep"><div class="bars">${bars}</div>${esc(REPORTS[r.id])}</div></td>`;tr.after(d)};
-$("go").onclick=run;$("q").onkeydown=e=>{if(e.key==="Enter")run()};$("comp").onchange=$("pos").onchange=()=>{if($("q").value)run()};
+ const x=window.__res[+tr.dataset.i],r=x.r,labels=window.__labels;const p=parseQuery($("q").value);
+ let w=p.weights;if(MODE==="live")w=adaptWeights(p,new Set(Object.keys(LIVE_STATS))).weights;
+ const bd=breakdown(r,w,labels);let sum=0;
+ const rows=bd.map(b=>{sum+=b.points;return `<tr><td>${esc(b.label)}</td><td class="num">${b.value}</td><td class="num">p${b.pct}</td><td class="num">${b.peers||""}</td><td class="num">${(b.weight*100).toFixed(0)}%</td><td class="num">${b.points.toFixed(1)}</td></tr>`}).join("");
+ let ev=`<h4>Why this score (${x.score.toFixed(1)})</h4><table><tr><th>Stat per 90</th><th>Value</th><th>Percentile</th><th>Peers ranked</th><th>Weight</th><th>Points</th></tr>${rows}<tr class="sum"><td colspan="5">Score = sum of weight × percentile</td><td class="num">${sum.toFixed(1)}</td></tr></table>`;
+ ev+=`<div style="margin-top:6px;font-size:12px;color:var(--mut)">Peers: ${MODE==="live"?`${r.pos} players in the live Premier League ${r.season} feed with 450+ minutes`:`${r.pos} players in the 2015/16 open data with 450+ minutes`}. A percentile is the share of peers at or below this value.</div>`;
+ if(MODE==="live"){const q=r.raw;ev+=`<h4>Raw evidence (this season, through ${LIVE.meta.gameweeks_finished} gameweeks)</h4><table><tr><td>Minutes</td><td class="num">${q.minutes}</td><td>Starts</td><td class="num">${q.starts}</td><td>Goals</td><td class="num">${q.goals}</td><td>Assists</td><td class="num">${q.assists}</td></tr><tr><td>xG</td><td class="num">${q.xg}</td><td>xA</td><td class="num">${q.xa}</td><td>Tackles</td><td class="num">${q.tackles}</td><td>Recoveries</td><td class="num">${q.recoveries}</td></tr></table>`;
+  ev+=`<div style="margin-top:6px;font-size:12px;color:var(--mut)">At ${esc(r.team)} since ${esc(r.joined||"n/a")}.${r.news?" Feed note: "+esc(r.news)+".":""} Not measured by this source: progressive passes and carries, pressures, dribbles, shots, aerial duels, tracking data. Small samples (about ${LIVE.meta.gameweeks_finished} games) move percentiles a lot.</div>`;}
+ else{ev+=`<h4>Report</h4>${esc(REPORTS[r.id])}`;}
+ const d=document.createElement("tr");d.className="detail";d.innerHTML=`<td colspan="7"><div class="rep">${ev}</div></td>`;tr.after(d)};
+$("go").onclick=run;$("q").onkeydown=e=>{if(e.key==="Enter")run()};$("pos").onchange=()=>{if($("q").value)run()};$("comp").onchange=()=>{if($("q").value)run()};
+const u=new URLSearchParams(location.search);setMode(u.get("mode")==="hist"?"hist":"live");
+const iv=setInterval(()=>{if((MODE==="live"&&LIVE)||(MODE==="hist"&&HIST)){clearInterval(iv);if(u.get("q")){$("q").value=u.get("q");run();if(u.get("open")){const r=document.querySelector("tr.row");if(r)r.click()}}}},200);
 </script></body></html>
